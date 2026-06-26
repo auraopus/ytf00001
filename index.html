@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>夢幻飛舞紙片隨機抽籤器 🎏</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Noto+Sans+TC:wght@300;400;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      overflow-x: hidden;
+    }
+    /* 玻璃擬態玻璃層 */
+    .glassmorphism {
+      background: rgba(255, 255, 255, 0.75);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    .dark .glassmorphism {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    /* 飛舞紙片的透視效果 */
+    #paper-stage {
+      perspective: 1000px;
+    }
+    /* 隱藏滾動條但保留功能 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* 紙片陰影與流暢轉向 */
+    .paper-card {
+      transition: transform 0.1s ease-out, box-shadow 0.3s ease;
+      will-change: transform;
+    }
+    .paper-card:hover {
+      box-shadow: 0 15px 30px rgba(0,0,0,0.15), 0 5px 15px rgba(0,0,0,0.1);
+      cursor: pointer;
+      z-index: 50 !important;
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 min-h-screen text-slate-800 transition-colors duration-300 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:text-slate-100 flex flex-col md:flex-row overflow-hidden">
+
+  <!-- 側邊控制欄 (左) -->
+  <aside class="w-full md:w-80 lg:w-96 glassmorphism p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 z-30 h-auto md:h-screen shrink-0 overflow-y-auto no-scrollbar">
+    <div class="space-y-6">
+      <!-- 標題與語音導覽 -->
+      <div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold tracking-wider text-indigo-600 dark:text-indigo-400 uppercase">Interactive Drawer</span>
+          <button id="theme-toggle" class="p-2 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors" title="切換深淺模式">
+            <svg id="theme-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l-.707.707M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>
+          </button>
+        </div>
+        <h1 class="text-2xl font-black bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent mt-1 flex items-center gap-2">
+          <span>夢幻風吹抽籤器</span>
+          <span class="text-xl">🎏</span>
+        </h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">點擊任意一張飛舞中的紙片，即可抽出該幸運兒！</p>
+      </div>
+
+      <!-- 名單輸入區 -->
+      <div class="space-y-2">
+        <label class="block text-sm font-semibold flex justify-between items-center">
+          <span>待抽名單 (<span id="total-pool-count">0</span>)</span>
+          <span class="text-xs font-normal text-slate-400">可用逗號或換行分隔</span>
+        </label>
+        <textarea id="name-input" rows="6" class="w-full p-3 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-900/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-all resize-none" placeholder="輸入名單，例如：&#13;小明&#13;小華&#13;大強&#13;春嬌&#13;志明"></textarea>
+      </div>
+
+      <!-- 快速模板按鈕 -->
+      <div class="space-y-1">
+        <span class="text-xs font-bold text-slate-400 uppercase">快速導入模板</span>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="loadTemplate('class')" class="py-1.5 px-2 text-xs font-semibold rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900/50 transition-all">課堂點名</button>
+          <button onclick="loadTemplate('lucky')" class="py-1.5 px-2 text-xs font-semibold rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50 transition-all">尾牙大抽獎</button>
+          <button onclick="loadTemplate('game')" class="py-1.5 px-2 text-xs font-semibold rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 transition-all">真心話罰則</button>
+        </div>
+      </div>
+
+      <!-- 參數調整 -->
+      <div class="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <!-- 飄流速度 -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs font-semibold">
+            <span>風速 (紙片飄散速度)</span>
+            <span id="speed-val">1.5x</span>
+          </div>
+          <input type="range" id="speed-slider" min="0.2" max="4.0" step="0.1" value="1.5" class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+        </div>
+        <!-- 紙片大小 -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs font-semibold">
+            <span>紙片尺寸</span>
+            <span id="size-val">中 (M)</span>
+          </div>
+          <input type="range" id="size-slider" min="1" max="3" step="1" value="2" class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部操作按鈕 -->
+    <div class="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-2">
+      <button id="btn-deploy" class="w-full py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 dark:shadow-none transition-all flex items-center justify-center gap-2 transform active:scale-95">
+        <svg class="w-5 h-5 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        <span>生成飛舞紙片！</span>
+      </button>
+      <button id="btn-reset" class="w-full py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold rounded-xl transition-all transform active:scale-95">
+        重置狀態 / 清空
+      </button>
+    </div>
+  </aside>
+
+  <!-- 紙片飛舞主要舞台區 (中) -->
+  <main class="flex-1 relative h-[60vh] md:h-screen overflow-hidden flex flex-col">
+    <!-- 背景動態光圈 -->
+    <div class="absolute inset-0 z-0 opacity-40 overflow-hidden pointer-events-none">
+      <div class="absolute -top-40 -left-40 w-96 h-96 bg-indigo-300 dark:bg-indigo-900 rounded-full mix-blend-multiply filter blur-3xl animate-blob"></div>
+      <div class="absolute top-1/2 right-10 w-80 h-80 bg-pink-300 dark:bg-pink-900 rounded-full mix-blend-multiply filter blur-3xl animate-blob animation-delay-2000"></div>
+    </div>
+
+    <!-- 頂部提示欄 -->
+    <header class="w-full p-4 flex justify-between items-center z-10 glassmorphism md:bg-transparent md:backdrop-blur-none border-b md:border-b-0 border-slate-200 dark:border-slate-800">
+      <div class="flex items-center gap-2">
+        <div class="w-3.5 h-3.5 rounded-full bg-emerald-500 animate-ping"></div>
+        <span class="text-sm font-bold text-slate-600 dark:text-slate-300">
+          空中目前有 <span id="active-papers-count" class="text-indigo-600 dark:text-indigo-400 font-extrabold text-base">0</span> 張紙片漂浮中
+        </span>
+      </div>
+      <div class="flex gap-2">
+        <button id="btn-autodraw" class="px-4 py-1.5 text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-all flex items-center gap-1.5">
+          🎲 幫我隨機點一張
+        </button>
+      </div>
+    </header>
+
+    <!-- 飛舞舞台實體 -->
+    <div id="paper-stage" class="flex-1 w-full relative overflow-hidden select-none cursor-crosshair">
+      <!-- 點擊引導提示 -->
+      <div id="empty-state" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10">
+        <div class="w-20 h-20 bg-indigo-50 dark:bg-indigo-950/50 rounded-3xl flex items-center justify-center text-4xl shadow-sm mb-4 animate-bounce">
+          🎏
+        </div>
+        <h3 class="text-lg font-bold text-slate-700 dark:text-slate-300">漫天飛舞抽籤舞台</h3>
+        <p class="text-sm text-slate-400 dark:text-slate-500 max-w-sm mt-1">請在左側輸入被抽名單，然後點擊「生成飛舞紙片！」，名字就會化身為五彩紙片在空中悠遊飄逸囉！</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- 已抽中名單側邊欄 (右) -->
+  <aside class="w-full md:w-80 lg:w-90 glassmorphism p-6 flex flex-col border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 z-30 h-[40vh] md:h-screen shrink-0">
+    <div class="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div class="flex items-center gap-2">
+        <span class="text-lg">🏆</span>
+        <h2 class="text-lg font-bold">已抽中名單</h2>
+      </div>
+      <span id="drawn-count" class="bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 px-3 py-1 rounded-full text-xs font-bold">0 人</span>
+    </div>
+
+    <!-- 抽中名單捲動列表 -->
+    <div id="drawn-list" class="flex-1 overflow-y-auto py-4 space-y-3 no-scrollbar">
+      <!-- 暫無紀錄 -->
+      <div id="drawn-empty" class="h-full flex flex-col items-center justify-center text-center text-slate-400 dark:text-slate-600 py-10">
+        <span class="text-3xl mb-2">📥</span>
+        <p class="text-xs">尚無中獎紀錄</p>
+        <p class="text-[11px] mt-0.5">點擊空中飛舞紙片即可抽出</p>
+      </div>
+    </div>
+
+    <div class="pt-4 border-t border-slate-200 dark:border-slate-800">
+      <button id="btn-export" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
+        📋 複製已抽中名單
+      </button>
+    </div>
+  </aside>
+
+  <!-- 全螢幕大獎公布慶祝彈窗 overlay (隱藏) -->
+  <div id="celebration-overlay" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center opacity-0 pointer-events-none transition-all duration-500">
+    <div id="celebration-card" class="bg-white dark:bg-slate-900 rounded-3xl p-8 md:p-12 max-w-md w-11/12 mx-auto text-center shadow-2xl border border-slate-200 dark:border-slate-800 transform scale-75 transition-all duration-500 flex flex-col items-center relative overflow-hidden">
+      <!-- 裝飾背景網格 -->
+      <div class="absolute inset-0 opacity-5 pointer-events-none bg-[radial-gradient(#4f46e5_1px,transparent_1px)] [background-size:16px_16px]"></div>
+      
+      <!-- 煙花緞帶 -->
+      <div class="text-5xl md:text-6xl mb-6 animate-bounce">✨🎉✨</div>
+      
+      <p class="text-xs md:text-sm font-bold text-indigo-600 dark:text-indigo-400 tracking-widest uppercase mb-2">恭喜抽中幸運兒</p>
+      
+      <!-- 得獎人名 -->
+      <h2 id="winner-name" class="text-4xl md:text-5xl font-black text-slate-900 dark:text-white py-4 my-2 border-y-2 border-dashed border-indigo-100 dark:border-indigo-950 w-full tracking-wide">
+        候選人
+      </h2>
+
+      <p class="text-xs text-slate-400 dark:text-slate-500 mt-4 mb-6">
+        此名單已被移入已抽中盒子，將不會重複被抽取。
+      </p>
+
+      <button id="btn-close-celebration" class="px-8 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 dark:shadow-none transition-all transform active:scale-95 text-sm">
+        太棒了，繼續抽籤！
+      </button>
+    </div>
+  </div>
+
+  <!-- 客製化吐司通知提示 (Toast) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 用於灑花慶祝的 Canvas -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50 w-full h-full"></canvas>
+
+  <!-- JavaScript 邏輯與物理運動模擬 -->
+  <script>
+    // --- 聲音特效模組 (Web Audio API) ---
+    const AudioService = {
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+      },
+      // 點擊紙片時的和弦
+      playDraw() {
+        this.init();
+        const now = this.ctx.currentTime;
+        
+        // 低根音
+        const osc1 = this.ctx.createOscillator();
+        const gain1 = this.ctx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(261.63, now); // C4
+        osc1.frequency.exponentialRampToValueAtTime(523.25, now + 0.3); // C5
+        gain1.gain.setValueAtTime(0.15, now);
+        gain1.gain.linearRampToValueAtTime(0.01, now + 0.4);
+        osc1.connect(gain1);
+        gain1.connect(this.ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.4);
+
+        // 高亮音
+        const osc2 = this.ctx.createOscillator();
+        const gain2 = this.ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(392.00, now); // G4
+        osc2.frequency.exponentialRampToValueAtTime(783.99, now + 0.4); // G5
+        gain2.gain.setValueAtTime(0.1, now);
+        gain2.gain.linearRampToValueAtTime(0.01, now + 0.5);
+        osc2.connect(gain2);
+        gain2.connect(this.ctx.destination);
+        osc2.start(now);
+        osc2.stop(now + 0.5);
+      },
+      // 關閉慶祝時的小叮噹音效
+      playClose() {
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, now); // C5
+        osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+        osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+        osc.frequency.setValueAtTime(1046.50, now + 0.24); // C6
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.4);
+      },
+      // 重置或生成時的滑音
+      playSwoosh() {
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(600, now + 0.25);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.25);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }
+    };
+
+    // --- 煙花/碎紙花慶祝特效 (Confetti Engine) ---
+    const ConfettiEngine = {
+      canvas: document.getElementById('confetti-canvas'),
+      ctx: null,
+      particles: [],
+      active: false,
+      colors: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'],
+      
+      init() {
+        this.ctx = this.canvas.getContext('2d');
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+      },
+      resize() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+      },
+      spawn() {
+        this.particles = [];
+        for (let i = 0; i < 150; i++) {
+          this.particles.push({
+            x: this.canvas.width / 2,
+            y: this.canvas.height + 20,
+            vx: (Math.random() - 0.5) * 15,
+            vy: -Math.random() * 20 - 5,
+            rotation: Math.random() * 360,
+            rotationSpeed: (Math.random() - 0.5) * 10,
+            color: this.colors[Math.floor(Math.random() * this.colors.length)],
+            size: Math.random() * 10 + 6,
+            gravity: 0.3,
+            drag: 0.98
+          });
+        }
+        if (!this.active) {
+          this.active = true;
+          this.loop();
+        }
+      },
+      loop() {
+        if (!this.active) return;
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        
+        let alive = false;
+        this.particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += p.gravity;
+          p.vx *= p.drag;
+          p.vy *= p.drag;
+          p.rotation += p.rotationSpeed;
+          
+          if (p.y < this.canvas.height) {
+            alive = true;
+          }
+          
+          this.ctx.save();
+          this.ctx.translate(p.x, p.y);
+          this.ctx.rotate((p.rotation * Math.PI) / 180);
+          this.ctx.fillStyle = p.color;
+          this.ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+          this.ctx.restore();
+        });
+        
+        if (alive) {
+          requestAnimationFrame(() => this.loop());
+        } else {
+          this.active = false;
+          this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        }
+      }
+    };
+
+    // --- 主程式核心邏輯與狀態管理 ---
+    const App = {
+      // 狀態變數
+      poolNames: [],       // 所有輸入池名字
+      activePapers: [],    // 目前正在舞台上飄動的紙片數據物件
+      drawnList: [],       // 已抽出的中獎名單歷史
+      animationFrameId: null,
+      
+      // DOM 元素快取
+      stage: document.getElementById('paper-stage'),
+      nameInput: document.getElementById('name-input'),
+      btnDeploy: document.getElementById('btn-deploy'),
+      btnReset: document.getElementById('btn-reset'),
+      btnAutoDraw: document.getElementById('btn-autodraw'),
+      btnExport: document.getElementById('btn-export'),
+      totalPoolCount: document.getElementById('total-pool-count'),
+      activePapersCount: document.getElementById('active-papers-count'),
+      drawnCount: document.getElementById('drawn-count'),
+      drawnListEl: document.getElementById('drawn-list'),
+      drawnEmpty: document.getElementById('drawn-empty'),
+      emptyState: document.getElementById('empty-state'),
+      
+      // 控制滑桿
+      speedSlider: document.getElementById('speed-slider'),
+      speedVal: document.getElementById('speed-val'),
+      sizeSlider: document.getElementById('size-slider'),
+      sizeVal: document.getElementById('size-val'),
+      
+      // 彈窗與音效
+      overlay: document.getElementById('celebration-overlay'),
+      celebrationCard: document.getElementById('celebration-card'),
+      winnerNameEl: document.getElementById('winner-name'),
+      btnCloseCelebration: document.getElementById('btn-close-celebration'),
+      
+      // 初始化配置
+      init() {
+        ConfettiEngine.init();
+        this.bindEvents();
+        this.updateCounts();
+        this.loadLocalData(); // 嘗試讀取記憶中的狀態
+
+        // 預設填入範例
+        if (this.nameInput.value.trim() === '') {
+          loadTemplate('class');
+        }
+        
+        // 啟動物理引擎渲染迴圈
+        this.startEngine();
+      },
+      
+      // 事件綁定
+      bindEvents() {
+        // 深色模式切換
+        const themeToggle = document.getElementById('theme-toggle');
+        themeToggle.addEventListener('click', () => {
+          document.documentElement.classList.toggle('dark');
+          const isDark = document.documentElement.classList.contains('dark');
+          document.getElementById('theme-icon').innerHTML = isDark 
+            ? `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l-.707.707M12 8a4 4 0 118 0 4 4 0 01-8 0z"/>`
+            : `<svg id="theme-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l-.707.707M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>`;
+        });
+
+        // 監聽輸入框變化
+        this.nameInput.addEventListener('input', () => {
+          this.parseInput();
+          this.updateCounts();
+        });
+
+        // 生成按鈕
+        this.btnDeploy.addEventListener('click', () => {
+          AudioService.playSwoosh();
+          this.deployPapers();
+        });
+
+        // 重置按鈕
+        this.btnReset.addEventListener('click', () => {
+          AudioService.playSwoosh();
+          this.resetAll();
+        });
+
+        // 自動抽籤按鈕
+        this.btnAutoDraw.addEventListener('click', () => {
+          this.triggerRandomDraw();
+        });
+
+        // 複製按鈕
+        this.btnExport.addEventListener('click', () => {
+          this.exportDrawn();
+        });
+
+        // 關閉慶祝視窗
+        this.btnCloseCelebration.addEventListener('click', () => {
+          AudioService.playClose();
+          this.closeCelebration();
+        });
+
+        // 滑桿監聽
+        this.speedSlider.addEventListener('input', (e) => {
+          this.speedVal.textContent = `${e.target.value}x`;
+        });
+        
+        this.sizeSlider.addEventListener('input', (e) => {
+          const vals = { "1": "小 (S)", "2": "中 (M)", "3": "大 (L)" };
+          this.sizeVal.textContent = vals[e.target.value];
+          // 如果場上已有紙片，順便更新目前紙片大小
+          this.updateActivePapersSize(e.target.value);
+        });
+
+        // 舞台大小縮放自適應
+        window.addEventListener('resize', () => {
+          this.handleResize();
+        });
+      },
+
+      // 解析輸入名單
+      parseInput() {
+        const text = this.nameInput.value;
+        // 透過換行、中文/英文逗號、頓號來進行切割
+        this.poolNames = text.split(/[\n,，、]+/)
+          .map(n => n.trim())
+          .filter(n => n.length > 0);
+      },
+
+      // 更新人數統計資訊
+      updateCounts() {
+        this.totalPoolCount.textContent = this.poolNames.length;
+        this.activePapersCount.textContent = this.activePapers.length;
+        this.drawnCount.textContent = `${this.drawnList.length} 人`;
+        
+        if (this.activePapers.length > 0) {
+          this.emptyState.classList.add('hidden');
+        } else {
+          this.emptyState.classList.remove('hidden');
+        }
+
+        if (this.drawnList.length > 0) {
+          this.drawnEmpty.classList.add('hidden');
+        } else {
+          this.drawnEmpty.classList.remove('hidden');
+        }
+      },
+
+      // 載入 localStorage 記憶數據 (若有)
+      loadLocalData() {
+        try {
+          const savedNames = localStorage.getItem('draft_names');
+          if (savedNames) {
+            this.nameInput.value = savedNames;
+            this.parseInput();
+          }
+          
+          const savedDrawn = localStorage.getItem('draft_drawn');
+          if (savedDrawn) {
+            this.drawnList = JSON.parse(savedDrawn);
+            this.renderDrawnList();
+          }
+          this.updateCounts();
+        } catch (e) {
+          console.error("載入本機資料時發生錯誤", e);
+        }
+      },
+
+      // 保存數據到 localStorage
+      saveLocalData() {
+        try {
+          localStorage.setItem('draft_names', this.nameInput.value);
+          localStorage.setItem('draft_drawn', JSON.stringify(this.drawnList));
+        } catch (e) {
+          console.error("儲存本機資料時發生錯誤", e);
+        }
+      },
+
+      // 產生飛舞紙片
+      deployPapers() {
+        this.parseInput();
+        if (this.poolNames.length === 0) {
+          showToast('⚠️ 請先在左側輸入一些名字再生成哦！');
+          return;
+        }
+
+        // 清除舊的紙片物件
+        this.clearStageElements();
+
+        const rect = this.stage.getBoundingClientRect();
+        const sizeOption = this.sizeSlider.value;
+        
+        // 紙片調色盤 (亮麗糖果與莫蘭迪色系，確保在暗亮色背景均可辨識)
+        const pastelColors = [
+          { bg: 'bg-rose-200 dark:bg-rose-900/90', text: 'text-rose-800 dark:text-rose-100', border: 'border-rose-300 dark:border-rose-700' },
+          { bg: 'bg-amber-200 dark:bg-amber-900/90', text: 'text-amber-800 dark:text-amber-100', border: 'border-amber-300 dark:border-amber-700' },
+          { bg: 'bg-emerald-200 dark:bg-emerald-900/90', text: 'text-emerald-800 dark:text-emerald-100', border: 'border-emerald-300 dark:border-emerald-700' },
+          { bg: 'bg-sky-200 dark:bg-sky-900/90', text: 'text-sky-800 dark:text-sky-100', border: 'border-sky-300 dark:border-sky-700' },
+          { bg: 'bg-violet-200 dark:bg-violet-900/90', text: 'text-violet-800 dark:text-violet-100', border: 'border-violet-300 dark:border-violet-700' },
+          { bg: 'bg-fuchsia-200 dark:bg-fuchsia-900/90', text: 'text-fuchsia-800 dark:text-fuchsia-100', border: 'border-fuchsia-300 dark:border-fuchsia-700' },
+          { bg: 'bg-orange-200 dark:bg-orange-900/90', text: 'text-orange-800 dark:text-orange-100', border: 'border-orange-300 dark:border-orange-700' }
+        ];
+
+        // 篩選出「尚未被抽中過」的名單來生成紙片
+        const remainingNames = this.poolNames.filter(name => !this.drawnList.includes(name));
+
+        if (remainingNames.length === 0) {
+          showToast('💡 所有人都在已抽中名單中囉！請點擊重置或清除已抽中名單。');
+          return;
+        }
+
+        remainingNames.forEach((name, i) => {
+          // 隨機紙片樣式
+          const theme = pastelColors[Math.floor(Math.random() * pastelColors.length)];
+          
+          // 建立 DOM 元素
+          const el = document.createElement('div');
+          el.className = `paper-card absolute select-none flex items-center justify-center font-bold px-3 py-1.5 rounded-lg border shadow-md text-center break-words select-none pointer-events-auto transition-transform ${theme.bg} ${theme.text} ${theme.border}`;
+          el.textContent = name;
+          
+          // 初始物理數據
+          const paperData = {
+            id: `paper-${Date.now()}-${i}`,
+            name: name,
+            el: el,
+            // 隨機在舞台中央區域散開
+            x: Math.random() * (rect.width - 150) + 20,
+            y: Math.random() * (rect.height - 80) + 20,
+            // 隨機水平與垂直速度
+            vx: (Math.random() - 0.5) * 3,
+            vy: (Math.random() - 0.5) * 3,
+            // 3D 旋轉屬性
+            rotX: Math.random() * 360,
+            rotY: Math.random() * 360,
+            rotZ: Math.random() * 360,
+            // 3D 自轉角速度
+            vRotX: (Math.random() - 0.5) * 2,
+            vRotY: (Math.random() - 0.5) * 2,
+            vRotZ: (Math.random() - 0.5) * 4,
+            // 物理常數偏好
+            weight: Math.random() * 0.3 + 0.8, // 重力偏向因子
+            color: theme
+          };
+
+          // 設定元素尺寸樣式
+          this.applyCardSize(el, sizeOption);
+
+          // 點擊事件綁定 (支援手機觸碰與一般滑鼠點擊)
+          const triggerSelect = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.drawSpecificPaper(paperData);
+          };
+          el.addEventListener('mousedown', triggerSelect);
+          el.addEventListener('touchstart', triggerSelect, { passive: false });
+
+          // 加入舞台
+          this.stage.appendChild(el);
+          this.activePapers.push(paperData);
+        });
+
+        this.updateCounts();
+        showToast(`🎉 成功釋放 ${remainingNames.length} 張紙片至風中！`);
+      },
+
+      // 套用卡片大小
+      applyCardSize(el, sizeOption) {
+        if (sizeOption == 1) { // 小
+          el.style.fontSize = '12px';
+          el.style.padding = '4px 8px';
+          el.style.maxWidth = '110px';
+        } else if (sizeOption == 3) { // 大
+          el.style.fontSize = '18px';
+          el.style.padding = '10px 20px';
+          el.style.maxWidth = '220px';
+        } else { // 中
+          el.style.fontSize = '14px';
+          el.style.padding = '8px 14px';
+          el.style.maxWidth = '160px';
+        }
+      },
+
+      // 動態更新當前卡片大小
+      updateActivePapersSize(sizeOption) {
+        this.activePapers.forEach(p => {
+          this.applyCardSize(p.el, sizeOption);
+        });
+      },
+
+      // 清除舞台上現有的 DOM 元素
+      clearStageElements() {
+        this.activePapers.forEach(p => {
+          if (p.el && p.el.parentNode) {
+            p.el.parentNode.removeChild(p.el);
+          }
+        });
+        this.activePapers = [];
+      },
+
+      // 重置所有設定
+      resetAll() {
+        this.clearStageElements();
+        this.drawnList = [];
+        this.renderDrawnList();
+        this.updateCounts();
+        localStorage.removeItem('draft_drawn');
+        showToast('🔄 已重置抽籤舞台及歷史紀錄！');
+      },
+
+      // 物理飄流引擎運作 (requestAnimationFrame)
+      startEngine() {
+        const updatePhysics = () => {
+          const rect = this.stage.getBoundingClientRect();
+          const speedFactor = parseFloat(this.speedSlider.value);
+          
+          // 每張紙片的動態更新
+          this.activePapers.forEach(p => {
+            // 風力模擬：結合噪聲、風速因子與重力向下飄動
+            // 讓它有點隨機的正弦波漂流感
+            const time = Date.now() * 0.001;
+            const noiseX = Math.sin(time + p.y * 0.01) * 0.4;
+            const noiseY = Math.cos(time + p.x * 0.01) * 0.2;
+
+            // 計算位移
+            p.x += (p.vx + noiseX) * speedFactor;
+            p.y += (p.vy + noiseY + 0.3 * p.weight) * speedFactor; // 往下微墜
+
+            // 旋轉角位移
+            p.rotX += p.vRotX * speedFactor;
+            p.rotY += p.vRotY * speedFactor;
+            p.rotZ += p.vRotZ * speedFactor;
+
+            // 邊界碰撞檢測（反彈，使其不會飛出容器外）
+            const cardWidth = p.el.offsetWidth || 100;
+            const cardHeight = p.el.offsetHeight || 40;
+
+            if (p.x < 0) {
+              p.x = 0;
+              p.vx = Math.abs(p.vx);
+            } else if (p.x > rect.width - cardWidth) {
+              p.x = rect.width - cardWidth;
+              p.vx = -Math.abs(p.vx);
+            }
+
+            if (p.y < 0) {
+              p.y = 0;
+              p.vy = Math.abs(p.vy);
+            } else if (p.y > rect.height - cardHeight) {
+              p.y = rect.height - cardHeight;
+              p.vy = -Math.abs(p.vy) - 0.2; // 撞到底部加點向上的彈性反作用力
+            }
+
+            // 套用 3D CSS 變換效果
+            p.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0px) rotateX(${p.rotX}deg) rotateY(${p.rotY}deg) rotateZ(${p.rotZ}deg)`;
+          });
+
+          this.animationFrameId = requestAnimationFrame(updatePhysics);
+        };
+
+        updatePhysics();
+      },
+
+      // 當視窗縮放時，防呆紙片飛出舞台
+      handleResize() {
+        const rect = this.stage.getBoundingClientRect();
+        this.activePapers.forEach(p => {
+          const cardWidth = p.el.offsetWidth || 100;
+          const cardHeight = p.el.offsetHeight || 40;
+          if (p.x > rect.width - cardWidth) p.x = rect.width - cardWidth - 10;
+          if (p.y > rect.height - cardHeight) p.y = rect.height - cardHeight - 10;
+        });
+      },
+
+      // 點擊抽出指定紙片
+      drawSpecificPaper(paperData) {
+        // 防止重複點擊同一張紙片或在慶祝時亂入
+        if (this.overlay.classList.contains('opacity-100')) return;
+
+        // 播放點擊音效
+        AudioService.playDraw();
+
+        const name = paperData.name;
+
+        // 從活動名單與畫面上移除該紙片
+        this.activePapers = this.activePapers.filter(p => p.id !== paperData.id);
+        if (paperData.el && paperData.el.parentNode) {
+          // 加入漂亮的爆炸消失過渡特效
+          paperData.el.style.transition = 'all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+          paperData.el.style.transform += ' scale(2)';
+          paperData.el.style.opacity = '0';
+          setTimeout(() => {
+            if (paperData.el.parentNode) {
+              paperData.el.parentNode.removeChild(paperData.el);
+            }
+          }, 400);
+        }
+
+        // 加入已中獎名單
+        if (!this.drawnList.includes(name)) {
+          this.drawnList.unshift(name); // 最新抽中的在最前面
+          this.renderDrawnList();
+          this.saveLocalData();
+        }
+
+        this.updateCounts();
+
+        // 觸發全螢幕煙花慶祝與放大彈窗
+        setTimeout(() => {
+          this.showCelebration(name);
+        }, 150);
+      },
+
+      // 幫忙在空中任選一張紙片進行抽籤
+      triggerRandomDraw() {
+        if (this.activePapers.length === 0) {
+          showToast('⚠️ 空中目前沒有紙片飄舞喔！請先生成紙片。');
+          return;
+        }
+        const randomIndex = Math.floor(Math.random() * this.activePapers.length);
+        const selected = this.activePapers[randomIndex];
+        
+        // 模擬視覺選取高亮
+        selected.el.classList.add('ring-4', 'ring-indigo-500', 'scale-125', 'z-50');
+        setTimeout(() => {
+          this.drawSpecificPaper(selected);
+        }, 300);
+      },
+
+      // 展開大獎慶祝
+      showCelebration(name) {
+        this.winnerNameEl.textContent = name;
+        
+        // 顯示 Overlay
+        this.overlay.classList.remove('pointer-events-none');
+        this.overlay.classList.add('opacity-100');
+        
+        // 放大慶祝卡片
+        this.celebrationCard.classList.remove('scale-75');
+        this.celebrationCard.classList.add('scale-100');
+
+        // 撒花！
+        ConfettiEngine.spawn();
+      },
+
+      // 關閉大獎慶祝
+      closeCelebration() {
+        this.overlay.classList.add('pointer-events-none');
+        this.overlay.classList.remove('opacity-100');
+        
+        this.celebrationCard.classList.remove('scale-100');
+        this.celebrationCard.classList.add('scale-75');
+      },
+
+      // 渲染右側已抽出歷史名單
+      renderDrawnList() {
+        this.drawnListEl.innerHTML = '';
+        
+        if (this.drawnList.length === 0) {
+          this.drawnListEl.appendChild(this.drawnEmpty);
+          return;
+        }
+
+        this.drawnList.forEach((name, i) => {
+          // 彩色序號圓圈
+          const order = this.drawnList.length - i;
+          
+          const row = document.createElement('div');
+          row.className = "flex items-center justify-between p-3 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 shadow-sm transition-all hover:scale-[1.02] animate-slideIn";
+          row.innerHTML = `
+            <div class="flex items-center gap-3">
+              <span class="w-6 h-6 flex items-center justify-center rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                ${order}
+              </span>
+              <span class="font-bold text-slate-800 dark:text-slate-100">${name}</span>
+            </div>
+            <button onclick="App.recycleName('${name}')" class="text-xs text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 p-1.5 rounded-lg transition-colors" title="放回池中">
+              放回池中
+            </button>
+          `;
+          this.drawnListEl.appendChild(row);
+        });
+      },
+
+      // 將某個被抽中的人放回池中（重新參與抽籤）
+      recycleName(name) {
+        this.drawnList = this.drawnList.filter(n => n !== name);
+        this.renderDrawnList();
+        this.updateCounts();
+        this.saveLocalData();
+        showToast(`♻️ 已將「${name}」重新放回抽籤池中。`);
+      },
+
+      // 複製已抽出名單
+      exportDrawn() {
+        if (this.drawnList.length === 0) {
+          showToast('⚠️ 目前沒有人被抽中，無法複製哦！');
+          return;
+        }
+        
+        const textToCopy = this.drawnList.map((name, i) => {
+          const order = this.drawnList.length - i;
+          return `第 ${order} 順位: ${name}`;
+        }).reverse().join('\n'); // 按照抽中順序輸出
+
+        // 使用備用複製方法相容 Sandbox
+        const textarea = document.createElement('textarea');
+        textarea.value = textToCopy;
+        textarea.style.position = 'fixed'; // 防止頁面捲動
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          const successful = document.execCommand('copy');
+          if (successful) {
+            showToast('📋 名單複製成功！可直接貼在 LINE、Excel、Word。');
+          } else {
+            showToast('❌ 複製失敗，請手動複製右側文字。');
+          }
+        } catch (err) {
+          showToast('❌ 瀏覽器不支援複製，請手動複製。');
+        }
+        document.body.removeChild(textarea);
+      }
+    };
+
+    // --- 模板加載函式 ---
+    function loadTemplate(type) {
+      let data = '';
+      if (type === 'class') {
+        data = '陳冠宇\n林雅婷\n張雅婷\n黃家豪\n王志明\n李春嬌\n張修齊\n林俊傑\n蔡依林\n周杰倫\n高宇軒\n陳怡君\n許志安\n曾沛慈\n趙若婷\n詹益明\n曾智傑\n徐立威';
+      } else if (type === 'lucky') {
+        data = '大獎：iPhone 17 Pro Max\n二獎：iPad Air 128G\n三獎：PS5 Pro 主機\n特別獎：星巴克一年份份額\n肆獎：1000元超商禮券\n伍獎：500元超商禮券\n陸獎：高級保溫杯\n安慰獎：限定馬克杯\n特規：1萬元購物金';
+      } else if (type === 'game') {
+        data = '大聲對窗外喊：我真的超帥！\n模仿唐老鴨唱歌 30 秒\n給最近聯絡人發：好想吃雞排\n現場做 15 下伏地挺身\n用腳畫一個愛心並拍照\n深情款款看著右手 10 秒\n向左邊的第一個人說土味情話\n連續做鬼臉 5 次拍照留念';
+      }
+      
+      const input = document.getElementById('name-input');
+      input.value = data;
+      App.parseInput();
+      App.updateCounts();
+      showToast('🌟 範本導入成功，快點擊「生成飛舞紙片」吧！');
+    }
+
+    // --- 自製 Toast 吐司通知 ---
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = "bg-slate-900/90 text-white dark:bg-white dark:text-slate-900 px-4 py-2.5 rounded-xl shadow-xl text-xs md:text-sm font-semibold pointer-events-auto flex items-center gap-2 transform transition-all translate-y-4 opacity-0 scale-90 duration-300";
+      toast.innerHTML = `<span>✨</span><span>${message}</span>`;
+      
+      container.appendChild(toast);
+      
+      // 觸發進場動畫
+      setTimeout(() => {
+        toast.classList.remove('translate-y-4', 'opacity-0', 'scale-90');
+      }, 50);
+
+      // 退場並銷毀
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-[-20px]', 'scale-95');
+        setTimeout(() => {
+          if (toast.parentNode) {
+            toast.parentNode.removeChild(toast);
+          }
+        }, 300);
+      }, 3500);
+    }
+
+    // --- 頁面完全載入後啟動 App ---
+    window.addEventListener('DOMContentLoaded', () => {
+      App.init();
+    });
+  </script>
+</body>
+</html>
